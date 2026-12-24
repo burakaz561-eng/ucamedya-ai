@@ -82,7 +82,7 @@ describe('ekip eşitlemesi (iki bilgisayar)', () => {
     const b = pc('B')
     await b.eng.cycle()
     expect(count(b, 'SELECT COUNT(*) AS n FROM stages')).toBe(count(a, 'SELECT COUNT(*) AS n FROM stages'))
-    expect(count(b, 'SELECT COUNT(*) AS n FROM services')).toBe(12)
+    expect(count(b, 'SELECT COUNT(*) AS n FROM services')).toBe(17)
     expect(count(b, 'SELECT COUNT(*) AS n FROM automation_profiles')).toBe(count(a, 'SELECT COUNT(*) AS n FROM automation_profiles'))
     const bc = b.db.get<{ id: number }>("SELECT id FROM companies WHERE name = 'EmlaXo Türkiye'")!
     expect(b.db.get<{ value: string }>('SELECT value FROM company_contacts WHERE company_id = ?', bc.id)!.value).toBe('info@emlaxo.com')
@@ -158,5 +158,45 @@ describe('ekip eşitlemesi (iki bilgisayar)', () => {
     a.cs.create({ name: 'Zeta', source: 'manual' } as never)
     expect(count(a, 'SELECT COUNT(*) AS n FROM sync_outbox')).toBe(0)
     expect(a.db.get<{ uid: string }>("SELECT uid FROM companies WHERE name = 'Zeta'")!.uid).toMatch(/^[0-9a-f]{24}$/)
+  })
+
+  it('satıcı kaydı, kanal durumu ve mesajı diğer bilgisayara gelir; aynı kanal çift olmaz', async () => {
+    const a = pc('A'), b = pc('B')
+    const c = a.cs.create({ name: 'Pamuk Tekstil', source: 'manual' } as never)
+    a.db.run("INSERT INTO seller_profiles(company_id, categories) VALUES (?, 'Ev tekstili')", c)
+    a.db.run("INSERT INTO seller_channels(company_id, channel, status) VALUES (?, 'amazon', 'bulunamadi')", c)
+    a.db.run("INSERT INTO seller_messages(company_id, purpose, body) VALUES (?, 'first', 'Merhaba')", c)
+    await sync(a, b)
+    const bid = b.db.get<{ id: number }>("SELECT id FROM companies WHERE name = 'Pamuk Tekstil'")!.id
+    expect(b.db.get<{ categories: string }>('SELECT categories FROM seller_profiles WHERE company_id = ?', bid)!.categories).toBe('Ev tekstili')
+    expect(count(b, 'SELECT COUNT(*) AS n FROM seller_messages WHERE company_id = ?', bid)).toBe(1)
+    a.db.run("INSERT INTO seller_channels(company_id, channel, status) VALUES (?, 'n11', 'var')", c)
+    b.db.run("INSERT INTO seller_channels(company_id, channel, status) VALUES (?, 'n11', 'var')", bid)
+    await sync(a, b)
+    await sync(a, b)
+    for (const p of [a, b]) expect(count(p, "SELECT COUNT(*) AS n FROM seller_channels WHERE channel = 'n11'")).toBe(1)
+  })
+
+  it('eski sunucu eklentisi: satıcı kayıtları kaybolmaz, eklenti güncellenince gider; diğer kayıtlar beklemez', async () => {
+    const a = pc('A'), b = pc('B')
+    let old = true
+    const base = server.transport()
+    ;(a.eng as unknown as { opts: { transport: () => TeamTransport } }).opts.transport = () => ({ ...base, unsupported: async () => (old ? ['seller_profiles', 'seller_channels', 'seller_messages'] : []) })
+    const c = a.cs.create({ name: 'Bekleyen Satıcı', source: 'manual' } as never)
+    a.db.run('INSERT INTO seller_profiles(company_id) VALUES (?)', c)
+    await sync(a, b)
+    expect(count(b, "SELECT COUNT(*) AS n FROM companies WHERE name = 'Bekleyen Satıcı'")).toBe(1)
+    expect(count(b, 'SELECT COUNT(*) AS n FROM seller_profiles')).toBe(0)
+    expect(count(a, "SELECT COUNT(*) AS n FROM sync_outbox WHERE entity = 'seller_profiles'")).toBeGreaterThan(0)
+    old = false
+    await sync(a, b)
+    expect(count(b, 'SELECT COUNT(*) AS n FROM seller_profiles')).toBe(1)
+    expect(count(a, 'SELECT COUNT(*) AS n FROM sync_outbox')).toBe(0)
+  })
+
+  it('daha yeni sürümün bilinmeyen tablosu eşitlemeyi durdurmaz', async () => {
+    const a = pc('A')
+    server.recs.set('gelecek_tablo:abcdef', { entity: 'gelecek_tablo', uid: 'abcdef', seq: ++server.seq, data: { x: 1 }, deleted: false })
+    await expect(a.eng.cycle()).resolves.toBeTruthy()
   })
 })

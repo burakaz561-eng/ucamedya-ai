@@ -20,6 +20,7 @@ import { EMAIL_PRESETS } from './outreach/channels'
 import { isOpenableUrl } from './http/url-safety'
 import tr from '@shared/data/tr-cities.json'
 import { APP_NAME } from '@shared/constants'
+import { CHANNEL_KEYS, REPLY_KEYS, SELLER_STAGE_KEYS, googleSiteSearch, channelDef, type ChannelRecord } from '@shared/sellers'
 import { detectBrowsers } from './automation/agent-browser'
 import { phoneKey, emailKey } from '@shared/text'
 
@@ -29,6 +30,7 @@ const id = z.number().int().positive()
 const ids = z.array(id).max(5000)
 const str = (max = 500) => z.string().max(max)
 const optStr = (max = 500) => z.string().max(max).nullable().optional()
+const sellerFilters = z.object({ q: str(200), category: str(200), stage: str(40), level: str(20), channel: str(20), channelStatus: str(20), researched: str(10), onlyOpportunities: z.boolean() }).partial()
 
 export function registerIpc(s: AppServices, getWindow: () => BrowserWindow | null, onRestart: (dbFile?: string) => void) {
   const win = () => getWindow() ?? undefined
@@ -348,6 +350,48 @@ export function registerIpc(s: AppServices, getWindow: () => BrowserWindow | nul
       return out
     },
 
+    // ---------------- Pazaryeri satıcıları ----------------
+    'sellers:list': (p) => s.sellers.list(sellerFilters.parse(p ?? {})),
+    'sellers:get': (p) => s.sellers.detail(id.parse(p?.id)),
+    'sellers:similar': (p) => s.sellers.findSimilar(z.object({ name: str(200), brand: optStr(200), website: optStr(300), phone: optStr(40), email: optStr(200), city: optStr(60), trendyolUrl: optStr(1000) }).parse(p)),
+    'sellers:create': (p) => {
+      const v = z.object({ companyId: id.optional(), name: str(200), brand: optStr(200), website: optStr(300), sector: optStr(80), city: optStr(60), categories: optStr(500), phone: optStr(40), email: optStr(200), trendyolUrl: optStr(1000), sourceLinks: z.array(str(1000)).max(50).optional(), researchNotes: optStr(10000), dataOrigin: optStr(300) }).parse(p)
+      const cid = s.sellers.create(v)
+      s.analysis.rescore(cid)
+      return cid
+    },
+    'sellers:update': (p) => s.sellers.update(id.parse(p?.id), z.object({ name: str(200).optional(), website: optStr(300), sector: optStr(80), city: optStr(60), brand: optStr(200), categories: optStr(500), source_links: z.array(str(1000)).max(50).optional(), research_notes: optStr(10000), needs: optStr(5000), offered_service: optStr(500), followup_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'tarih geçerli değil').nullable().optional(), outcome: optStr(5000), reply_status: z.enum(REPLY_KEYS).optional(), data_origin: optStr(300), informed_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'tarih geçerli değil').nullable().optional() }).strict().parse(p?.patch)),
+    'sellers:saveChannel': (p) => s.sellers.saveChannel(id.parse(p?.id), z.object({ channel: z.enum(CHANNEL_KEYS), status: z.enum(['var', 'bulunamadi', 'dogrulanmadi', 'arastirilacak']), certainty: z.enum(['verified', 'estimate']), source_url: str(1000).nullable(), checked_at: str(30).nullable(), evidence: str(2000).nullable() }).parse(p?.channel) as ChannelRecord),
+    // Araştırma: pazaryerinin herkese açık arama sayfası kullanıcının kendi tarayıcısında açılır; uygulama sayfayı okumaz
+    'sellers:openSearch': (p) => {
+      const v = z.object({ channel: z.enum(CHANNEL_KEYS), q: str(200).min(2), via: z.enum(['site', 'google']) }).parse(p)
+      return shell.openExternal(v.via === 'site' ? channelDef(v.channel).search(v.q) : googleSiteSearch(v.channel, v.q))
+    },
+    'sellers:setStage': (p) => s.sellers.setStage(id.parse(p?.id), z.enum(SELLER_STAGE_KEYS).parse(p?.stage)),
+    'sellers:logContact': (p) => s.sellers.logContact(id.parse(p?.id), z.object({ channel: z.enum(['phone', 'whatsapp', 'email', 'meeting']), direction: z.enum(['in', 'out', 'note']), summary: str(300), body: optStr(5000), occurredAt: optStr(40), replyStatus: z.enum(REPLY_KEYS).nullable().optional(), optOut: z.boolean().optional() }).parse(p?.contact)),
+    'sellers:createOffer': (p) => s.sellers.createOffer(id.parse(p?.id), ids.min(1).max(50).parse(p?.serviceIds)),
+    'sellers:draft': (p) => s.sellers.draftMessage(id.parse(p?.id), z.enum(['first', 'followup']).parse(p?.purpose)),
+    'sellers:previewMessage': (p) => s.sellers.previewMessage(id.parse(p?.messageId), str(4000).optional().parse(p?.body)),
+    'sellers:saveMessage': (p) => s.sellers.saveMessage(id.parse(p?.messageId), str(4000).parse(p?.body)),
+    'sellers:openMessage': (p) => {
+      const v = z.object({ messageId: id, recipientKey: str(20), body: str(4000), recipientOk: z.boolean(), textOk: z.boolean(), purposeOk: z.boolean() }).parse(p)
+      return s.sellers.openMessage(v.messageId, v)
+    },
+    'sellers:messageResult': (p) => s.sellers.messageResult(id.parse(p?.messageId), z.boolean().parse(p?.sent)),
+    'sellers:deleteMessage': (p) => s.sellers.deleteMessage(id.parse(p?.messageId)),
+    'sellers:report': () => s.sellers.report(),
+    'sellers:export': async (p) => {
+      const v = z.object({ kind: z.enum(['opportunities', 'research']), format: z.enum(['csv', 'xlsx']), filters: sellerFilters.optional() }).parse(p)
+      const sheets = s.sellers.exportSheets(v.kind, v.filters ?? {})
+      if (!sheets[0].rows.length) throw new Error(v.kind === 'opportunities' ? 'Dışa aktarılacak fırsat yok' : 'Dışa aktarılacak satıcı kaydı yok')
+      const out = await savePath(`${v.kind === 'opportunities' ? 'satici-firsatlari' : 'satici-arastirmasi'}-${new Date().toISOString().slice(0, 10)}.${v.format}`, v.format)
+      if (!out) return null
+      if (v.format === 'csv') writeCsv(out, sheets[0].cols, sheets[0].rows)
+      else await writeXlsx(out, sheets)
+      s.files.register({ path: out, kind: 'export' })
+      return out
+    },
+
     // ---------------- Analiz ----------------
     'analysis:list': (p) => s.db.all(`SELECT a.id, a.company_id, a.version, a.url, a.final_url, a.status, a.scores, a.summary, a.error, a.report_path, a.created_at, a.finished_at, c.name AS company_name FROM website_analyses a LEFT JOIN companies c ON c.id = a.company_id ${p?.companyId ? 'WHERE a.company_id = ?' : ''} ORDER BY a.id DESC LIMIT 500`, ...(p?.companyId ? [id.parse(p.companyId)] : [])).map((r) => ({ ...r, scores: j(r.scores, {}) })),
     'analysis:get': (p) => s.analysis.detail(id.parse(p?.id)),
@@ -522,11 +566,16 @@ export function registerIpc(s: AppServices, getWindow: () => BrowserWindow | nul
     'services:save': (p) => s.offers.saveService(z.object({ id: id.optional(), name: str(120), description: optStr(1000), unit: optStr(30), price: z.number().min(0).nullable().optional(), currency: optStr(5), vatRate: z.number().min(0).max(100).optional(), active: z.boolean().optional() }).parse(p) as Parameters<AppServices['offers']['saveService']>[0]),
     'offers:list': (p) => s.offers.list(p ?? {}),
     'offers:get': (p) => s.offers.get(id.parse(p?.id)),
-    'offers:save': (p) => s.offers.save(z.object({
+    'offers:save': (p) => {
+      const v = z.object({
       id: id.optional(), companyId: id, title: str(200).min(1), status: optStr(20), currency: optStr(5), discountType: z.enum(['none', 'percent', 'amount']).optional(), discountValue: z.number().min(0).optional(), vatIncluded: z.boolean().optional(),
       deliveryEstimate: optStr(200), validUntil: optStr(30), paymentTerms: optStr(1000), notes: optStr(4000), analysisSummary: optStr(6000), nextSteps: optStr(3000),
       items: z.array(z.object({ serviceId: id.nullable().optional(), name: str(200).min(1), description: optStr(1000), quantity: z.number().positive(), unit: optStr(30), unitPrice: z.number().min(0), vatRate: z.number().min(0).max(100) })).min(1).max(100)
-    }).parse(p) as Parameters<AppServices['offers']['save']>[0]),
+    }).parse(p) as Parameters<AppServices['offers']['save']>[0]
+      const oid = s.offers.save(v)
+      s.sellers.onOfferSaved(v.companyId, v.status)
+      return oid
+    },
     'offers:pdf': (p) => s.offers.pdf(id.parse(p?.id)),
     'offers:fromAnalysis': (p) => s.offers.draftFromAnalysis(id.parse(p?.companyId)),
     // ---------------- Asistan ----------------

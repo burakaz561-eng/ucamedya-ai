@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import {
   LayoutDashboard, Radar, Factory, ScanSearch, Users, MessagesSquare, Mail, MessageCircle, Sparkles, FileSignature, CalendarClock,
-  BarChart3, FolderOpen, Plug, Workflow, KanbanSquare, Inbox, UsersRound, Cloud, CloudOff, Settings as SettingsIcon, MonitorPlay, PanelLeftClose, PanelLeftOpen, Search, Bell, Moon, Sun, Lock
+  BarChart3, Store, FolderOpen, Plug, Workflow, KanbanSquare, Inbox, UsersRound, Cloud, CloudOff, Settings as SettingsIcon, MonitorPlay, PanelLeftClose, PanelLeftOpen, Search, Bell, Moon, Sun, Lock
 } from 'lucide-react'
 import { call, useApi, useJobEvents } from './lib/api'
 import { NavCtx, useNav, type PageKey, type Route } from './lib/nav'
@@ -35,6 +35,7 @@ const FollowUp = lazy(() => import('./pages/FollowUp'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
 const Leads = lazy(() => import('./pages/Leads'))
 const Team = lazy(() => import('./pages/Team'))
+const Sellers = lazy(() => import('./pages/Sellers'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Files = lazy(() => import('./pages/Files'))
 const Integrations = lazy(() => import('./pages/Integrations'))
@@ -54,6 +55,7 @@ export const NAV: { key: PageKey; label: string; icon: typeof Radar; group?: str
   { key: 'email', label: 'E-posta Kampanyaları', icon: Mail },
   { key: 'whatsapp', label: 'WhatsApp İşlemleri', icon: MessageCircle },
   { key: 'studio', label: 'AI Mesaj Stüdyosu', icon: Sparkles },
+  { key: 'sellers', label: 'Pazaryeri Satıcıları', icon: Store, group: 'Pazaryeri' },
   { key: 'offers', label: 'Teklif ve Satış', icon: FileSignature, group: 'Satış' },
   { key: 'followup', label: 'Takip Planlayıcısı', icon: CalendarClock },
   { key: 'reports', label: 'Raporlar ve Analitik', icon: BarChart3 },
@@ -170,7 +172,7 @@ function Shell({ settings, setSettings, onLock }: { settings: AppSettings; setSe
     return () => window.removeEventListener('keydown', h)
   }, [go])
 
-  const Page = { dashboard: Dashboard, control: ControlCenter, finder: Finder, research: Research, analysis: Analysis, companies: Companies, communication: Communication, email: EmailPage, whatsapp: WhatsAppPage, studio: Studio, offers: Offers, followup: FollowUp, pipeline: Pipeline, leads: Leads, team: Team, reports: Reports, files: Files, integrations: Integrations, automations: Automations, settings: SettingsPage }[route.page]
+  const Page = { dashboard: Dashboard, control: ControlCenter, finder: Finder, research: Research, analysis: Analysis, companies: Companies, communication: Communication, email: EmailPage, whatsapp: WhatsAppPage, studio: Studio, offers: Offers, followup: FollowUp, pipeline: Pipeline, leads: Leads, team: Team, sellers: Sellers, reports: Reports, files: Files, integrations: Integrations, automations: Automations, settings: SettingsPage }[route.page]
   const counts: Partial<Record<PageKey, number>> = { studio: dash?.draftsPending ?? 0, companies: dash?.reviewPending ?? 0 }
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   let lastGroup = ''

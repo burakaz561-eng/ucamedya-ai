@@ -225,7 +225,7 @@ describe('veritabanı ve müşteri havuzu', () => {
     const tables = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'").map((t) => t.name)
     for (const t of ['companies', 'company_contacts', 'research_projects', 'research_results', 'website_analyses', 'analysis_findings', 'screenshots', 'outreach_drafts', 'outreach_permissions', 'outreach_messages', 'communication_events', 'email_accounts', 'whatsapp_accounts', 'offers', 'offer_items', 'tasks', 'automation_runs', 'integrations', 'activity_logs', 'app_settings']) expect(tables).toContain(t)
     expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM stages')!.n).toBe(17)
-    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM services')!.n).toBe(12)
+    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM services')!.n).toBe(17)
     expect(db.migrate()).toBe(db.latestVersion())
   })
 

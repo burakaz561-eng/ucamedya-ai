@@ -6,6 +6,7 @@ import type { FileStore } from '../files/folders'
 import type { SearchHit } from '@shared/types'
 import { cleanBusinessName, companyNameKey, fold, domainOf, emailKey, isOfficialWebsite, normalizeWebsite, phoneKey, FREE_MAIL } from '@shared/text'
 import { shortCompanyName } from '@shared/message-templates'
+import { stageIndex } from '@shared/sellers'
 
 export class CompanyService {
   constructor(
@@ -150,6 +151,7 @@ export class CompanyService {
       activity: this.db.all('SELECT * FROM activity_logs WHERE company_id = ? ORDER BY id DESC LIMIT 200', id),
       researches: this.db.all('SELECT rp.id, rp.name, rr.status, rr.phase FROM research_results rr JOIN research_projects rp ON rp.id = rr.research_id WHERE rr.company_id = ? ORDER BY rr.id DESC', id),
       suppressed: this.isSuppressed(id),
+      isSeller: !!this.db.get('SELECT 1 FROM seller_profiles WHERE company_id = ?', id),
       stageHistory: this.db.all("SELECT h.*, f.label AS from_label, t.label AS to_label FROM stage_history h LEFT JOIN stages f ON f.key = h.from_key LEFT JOIN stages t ON t.key = h.to_key WHERE h.company_id = ? ORDER BY h.id DESC LIMIT 100", id),
       inbound: this.db.all('SELECT * FROM inbound_requests WHERE company_id = ? ORDER BY id DESC', id).map((r) => ({ ...r, answers: j(r.answers, {}), consent: j(r.consent, {}) })),
       concepts: this.db.all('SELECT id, analysis_id, pdf_path, created_at FROM concepts WHERE company_id = ? ORDER BY id DESC', id),
@@ -303,6 +305,9 @@ export class CompanyService {
       }
       this.db.run('INSERT OR IGNORE INTO company_tags(company_id, tag_id) SELECT ?, tag_id FROM company_tags WHERE company_id = ?', keep, drop)
       this.db.run('INSERT OR IGNORE INTO outreach_permissions(company_id, channel, status, legal_basis, purpose, evidence, recorded_by, recorded_at) SELECT ?, channel, status, legal_basis, purpose, evidence, recorded_by, recorded_at FROM outreach_permissions WHERE company_id = ?', keep, drop)
+      // Ret kararı birleştirmede kaybolmaz: bırakılan kayıt "iletişim istemiyor" ise kalan kayıt da öyledir
+      if (this.isSuppressed(drop) && !this.isSuppressed(keep)) this.suppressCompany(keep, 'Birleştirilen kayıt iletişim istemiyordu', 'user')
+      this.mergeSeller(keep, drop)
       const k = this.db.get<Row>('SELECT * FROM companies WHERE id = ?', keep)!
       const d = this.db.get<Row>('SELECT * FROM companies WHERE id = ?', drop)!
       for (const col of ['sector', 'city', 'district', 'address', 'website', 'domain', 'description', 'source_ref', 'business_status']) {
@@ -312,6 +317,39 @@ export class CompanyService {
       this.db.run("UPDATE companies SET merged_into = ?, archived_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?", keep, drop)
     })
     this.log(keep, 'Kayıt birleştirildi', `#${drop} bu kayda birleştirildi`)
+  }
+
+  /** Satıcı profili ve kanal kayıtlarını birleştirir: dolu alan korunur, kanalda doğrulanmış ve daha yeni kayıt kazanır. */
+  private mergeSeller(keep: number, drop: number) {
+    this.db.run('UPDATE seller_messages SET company_id = ? WHERE company_id = ?', keep, drop)
+    const d = this.db.get<Row>('SELECT * FROM seller_profiles WHERE company_id = ?', drop)
+    if (d) {
+      const k = this.db.get<Row>('SELECT * FROM seller_profiles WHERE company_id = ?', keep)
+      if (!k) this.db.run('UPDATE seller_profiles SET company_id = ? WHERE company_id = ?', keep, drop)
+      else {
+        const joinText = (a: unknown, b: unknown, sep: string) => [...new Set([a, b].filter(Boolean).flatMap((x) => String(x).split(sep)).map((x) => x.trim()).filter(Boolean))].join(sep === ',' ? ', ' : sep) || null
+        const later = (a: unknown, b: unknown) => [a, b].filter(Boolean).map(String).sort().pop() ?? null
+        const stage = k.stage === 'unsuitable' || stageIndex(String(k.stage)) >= stageIndex(String(d.stage)) || d.stage === 'unsuitable' ? k.stage : d.stage
+        this.db.run(
+          'UPDATE seller_profiles SET brand = ?, brand_key = ?, categories = ?, source_links = ?, research_notes = ?, stage = ?, needs = ?, offered_service = ?, followup_at = ?, outcome = ?, reply_status = ?, last_contact_at = ?, data_origin = ?, informed_at = ? WHERE company_id = ?',
+          (k.brand ?? d.brand) as string | null, (k.brand_key ?? d.brand_key) as string | null, joinText(k.categories, d.categories, ','),
+          JSON.stringify([...new Set([...j<string[]>(k.source_links, []), ...j<string[]>(d.source_links, [])])]), joinText(k.research_notes, d.research_notes, '\n'), stage as string,
+          joinText(k.needs, d.needs, '\n'), (k.offered_service ?? d.offered_service) as string | null, (k.followup_at ?? d.followup_at) as string | null, joinText(k.outcome, d.outcome, '\n'),
+          (k.reply_status === 'none' ? d.reply_status : k.reply_status) as string, later(k.last_contact_at, d.last_contact_at), (k.data_origin ?? d.data_origin) as string | null, later(k.informed_at, d.informed_at), keep
+        )
+        this.db.run('DELETE FROM seller_profiles WHERE company_id = ?', drop)
+      }
+    }
+    const rank = (c: Row) => (c.status === 'arastirilacak' ? 0 : c.certainty === 'verified' ? 2 : 1)
+    for (const c of this.db.all<Row>('SELECT * FROM seller_channels WHERE company_id = ?', drop)) {
+      const cur = this.db.get<Row>('SELECT * FROM seller_channels WHERE company_id = ? AND channel = ?', keep, c.channel as string)
+      if (cur && (rank(cur) > rank(c) || (rank(cur) === rank(c) && String(cur.checked_at ?? '') >= String(c.checked_at ?? '')))) {
+        this.db.run('DELETE FROM seller_channels WHERE id = ?', c.id as number)
+        continue
+      }
+      if (cur) this.db.run('DELETE FROM seller_channels WHERE id = ?', cur.id as number)
+      this.db.run('UPDATE seller_channels SET company_id = ? WHERE id = ?', keep, c.id as number)
+    }
   }
 
   archive(ids: number[], archived: boolean) {

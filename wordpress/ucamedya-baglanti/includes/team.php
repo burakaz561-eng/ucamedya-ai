@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) exit;
  *  - Gönderim kilidi: aynı mesajın iki bilgisayardan gönderilmesini önler
  */
 
-define('UCA_TEAM_ENTITIES', 'companies,company_contacts,company_tags,tags,notes,stages,stage_history,activity_logs,website_analyses,analysis_findings,screenshots,research_projects,research_results,outreach_permissions,outreach_drafts,outreach_messages,communication_events,suppression_list,services,offers,offer_items,tasks,files,inbound_requests,match_candidates,concepts,saved_filters,automation_profiles,settings');
+define('UCA_TEAM_ENTITIES', 'companies,company_contacts,company_tags,tags,notes,stages,stage_history,activity_logs,website_analyses,analysis_findings,screenshots,research_projects,research_results,outreach_permissions,outreach_drafts,outreach_messages,communication_events,suppression_list,services,offers,offer_items,tasks,files,inbound_requests,match_candidates,concepts,saved_filters,automation_profiles,settings,seller_profiles,seller_channels,seller_messages');
 
 function uca_team_t($k) {
     global $wpdb;

@@ -16,7 +16,7 @@ import type { PageProps } from '../lib/page'
 const ST_TONE: Record<string, string> = { draft: 'neutral', sent: 'info', negotiation: 'warning', won: 'success', lost: 'danger', expired: 'neutral' }
 
 export default function Offers({ params }: PageProps) {
-  const [tab, setTab] = useState<'offers' | 'catalog'>('offers')
+  const [tab, setTab] = useState<'offers' | 'catalog'>(params.tab === 'catalog' ? 'catalog' : 'offers')
   const { data: offers, reload } = useApi<any[]>('offers:list', {}, ['offers'])
   const [edit, setEdit] = useState<{ id?: number; companyId?: number } | null>(params.offerId ? { id: params.offerId as number } : params.new ? { companyId: params.companyId as number } : null)
   const { openCompany } = useNav()

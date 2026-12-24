@@ -10,7 +10,7 @@ import type { SettingsService } from '../services/settings'
 import type { SecretStore } from '../security/secrets'
 import type { AppSettings } from '@shared/types'
 import { SyncEngine, type TeamTransport, type PushChange, type RemoteChange } from './sync-engine'
-import { SYNC_TABLES } from './sync-schema'
+import { SELLER_SYNC_TABLES, SYNC_TABLES } from './sync-schema'
 import { normalizeSiteUrl } from '../integrations/website-leads'
 
 export interface TeamUser {
@@ -92,6 +92,17 @@ export class TeamClient implements TeamTransport {
 
   status() {
     return this.req<{ ok: boolean; plugin: string; site: string; initialized: boolean }>('status')
+  }
+  private pluginOk = false
+  private pluginCheckedAt = 0
+  /** Satıcı tabloları eklenti 2.1 ister. Eski eklentide bu kayıtlar kaybolmaz: eklenti güncellenene kadar bu bilgisayarda bekler. */
+  async unsupported(): Promise<string[]> {
+    if (!this.pluginOk && Date.now() - this.pluginCheckedAt > 60_000) {
+      const [a = 0, b = 0] = String((await this.status()).plugin ?? '').split('.').map(Number)
+      this.pluginOk = a > 2 || (a === 2 && b >= 1)
+      this.pluginCheckedAt = Date.now()
+    }
+    return this.pluginOk ? [] : [...SELLER_SYNC_TABLES]
   }
   push(changes: PushChange[]) {
     return this.req<{ applied: RemoteChange[] }>('push', { body: { changes }, timeoutMs: 120_000 }) as Promise<{ applied: { entity: string; uid: string; seq: number; data: Record<string, unknown>; deleted: boolean }[] }>

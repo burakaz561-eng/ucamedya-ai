@@ -2,6 +2,20 @@
 
 Sürüm **0.2.1** · 2026-10-24 · Windows 11 üzerinde derlendi ve test edildi.
 
+## 0.5.0 — Pazaryeri satıcı araştırması ve danışmanlık
+
+- Kullanıcı isteği (2026-12-24): Trendyol satıcılarının hangi kanallarda olduğunu araştırıp danışmanlık satmak.
+- Yeni ekran **Pazaryeri Satıcıları** (`pages/Sellers.tsx`, `SellerDrawer.tsx`): Satıcılar, Fırsatlar, Satış hunisi, Rapor. Satıcı ayrı bir müşteri listesi değildir; `companies` kaydına bağlı profildir, teklif/görev/ret listesi/geçmiş ortaktır.
+- Kurallar tek yerde ve saf: `src/shared/sellers.ts`. Doğrulanmış sayılmak için kontrol tarihi + kaynak/kanıt gerekir; 90 günden eski kontrol "eski"dir. Tahmin ve bakılmamış kanal 0 puandır. Puanın her satırının gerekçesi gösterilir.
+- Veri: şema v5 (`seller_profiles`, `seller_channels`, `seller_messages`) + 5 danışmanlık hizmeti (fiyat boş). Birleştirmede kanalda doğrulanmış/yeni olan kazanır, ret kararı kalan kayda geçer.
+- WhatsApp: taslak → alıcı/metin/amaç onayı → WhatsApp'ta açılır → kullanıcı gönderir ve sonucu işaretler. İzin kaydı zorunlu, ilk temas bir kez, yanıtsız en fazla 2 takip, en az 7 gün arayla. Satıcı kayıtları otomatik gönderim kuyruğuna **alınamaz** (`eligibilityFor`).
+- Dışa aktarma: araştırma ve fırsat listesi CSV/Excel; kaynak, son kontrol, güvenilirlik sütunları.
+- Dar pencere düzeni (≤900 px), en küçük pencere 480×600. Esc yalnızca en üstteki pencereyi kapatır.
+- Ekip eşitleme: satıcı tabloları eklenti **2.1** ister. Eski eklentide kayıtlar giden kutusunda bekler, kaybolmaz. ⚠️ Bir bilgisayar satıcı kaydı gönderdikten sonra 0.4.5 kalan bilgisayarın eşitlemesi hata verir: hepsi 0.5.0 olmalı.
+- Test: `tests/sellers.test.ts`, `tests/sync.test.ts`, `scripts/e2e-sellers.mjs` (12 adım). Göç, canlı veritabanının kopyasında denendi (kayıp yok).
+- 🟡 Denenmedi: eklenti 2.1 gerçek sunucuda; WhatsApp'ta gerçek gönderim. Amazon arama adresi otomatik açılıp doğrulanamadı (diğer 5 pazaryeri doğrulandı).
+- ⛔ Yok: pazaryerlerinin otomatik taranması (satıcı arama için açık bir resmi API kullanılmıyor, sayfalar kazınmaz); WhatsApp Business API bağlantısı.
+
 ## 0.4.5 — Hatada durmadan devam, sonda özet; e-posta hızlandırma
 
 - Kullanıcı isteği (2026-10-29): hata olunca sormadan sıradakine geçsin, bitince en sonda sorsun; e-posta ve WhatsApp hızlansın.

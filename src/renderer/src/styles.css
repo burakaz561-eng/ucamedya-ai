@@ -184,7 +184,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
 .chip:hover:not(.on) { border-color: var(--brand); }
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; }
 .tab { border: 0; background: none; padding: 10px 14px; cursor: pointer; color: var(--mute); border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; white-space: nowrap; }
 .tab.on { color: var(--ink); border-color: var(--brand); }
 .seg { display: inline-flex; background: var(--bg-sunken); border-radius: 10px; padding: 3px; gap: 2px; }
@@ -336,3 +336,50 @@ table.dt td.wrap { white-space: normal; }
 .team-chip .dot.brand { background: var(--brand); }
 .team-chip .dot.warning { background: #d98a00; }
 .team-chip .dot.danger { background: var(--danger); }
+
+/* Pazaryeri satıcıları: işaret + çerçeve biçimi anlam taşır (kesik çerçeve = doğrulanmamış), renk yalnızca destekler */
+.filter-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; align-items: center; }
+.filter-bar .search { max-width: none; }
+.chan-marks { display: flex; flex-wrap: wrap; gap: 3px; }
+.chan-mark { font-size: 10.5px; font-weight: 600; line-height: 18px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--mute); white-space: nowrap; }
+.chan-mark.var { color: var(--success); border-color: currentColor; }
+.chan-mark.bulunamadi { color: var(--brand-600); border-color: currentColor; }
+.chan-mark.verified { background: var(--bg-sunken); }
+.chan-mark.estimate, .chan-mark.stale { border-style: dashed; }
+.chan-mark.unknown { color: var(--faint); border-color: var(--line); }
+.stage-pick { min-height: 28px; padding: 2px 6px; font-size: 11.5px; margin-top: 4px; }
+.seller-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; text-align: left; cursor: pointer; }
+.chan-row { display: grid; grid-template-columns: 120px 1fr 90px; gap: 10px; align-items: center; }
+.chan-bar { display: flex; gap: 2px; height: 24px; }
+.chan-bar i { flex: 1 1 0; min-width: 20px; border-radius: 5px; font-style: normal; font-size: 11.5px; font-weight: 600; display: grid; place-items: center; }
+.chan-key { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.chan-bar .ok, .chan-key.ok { background: var(--success); color: var(--bg-elev); }
+.chan-bar .gap, .chan-key.gap { background: var(--brand-600); color: #fff; }
+.chan-bar .maybe, .chan-key.maybe { background: var(--info-soft); color: var(--info); border: 1px solid var(--info); }
+.chan-bar .none, .chan-key.none { background: var(--bg-sunken); color: var(--mute); border: 1px solid var(--line-strong); }
+.chan-bar .ok.est, .chan-key.ok.est { background: var(--success-soft); color: var(--success); border: 1px dashed var(--success); }
+.chan-bar .gap.est, .chan-key.gap.est { background: var(--brand-soft); color: var(--brand-600); border: 1px dashed var(--brand-600); }
+
+/* Dar pencere / küçük ekran */
+@media (max-width: 900px) {
+  .shell { --sidebar: 56px; }
+  .shell .nav-item span, .shell .nav-group, .shell .brand .tag, .shell .sidebar .foot { display: none; }
+  .shell .nav-item { justify-content: center; padding: 9px 0; }
+  .sidebar nav { padding: 8px 6px; }
+  .sidebar .brand { padding: 0 6px; justify-content: center; }
+  .sidebar .brand img { height: auto; width: 44px; }
+  .topbar { padding: 0 12px; gap: 6px; }
+  .topbar .search kbd, .topbar .team-chip span:not(.dot) { display: none; }
+  .content { padding: 16px 14px 80px; }
+  .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .grid.g4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .kv { grid-template-columns: 110px 1fr; }
+  .chan-row { grid-template-columns: 1fr; gap: 4px; }
+  table.dt { min-width: 860px; }
+  .modal, .modal.wide, .modal.xl { width: 100vw; max-width: 100vw; max-height: 100vh; height: 100%; border-radius: 0; }
+  .modal-head { padding: 14px 14px 10px; }
+  .modal-body { padding: 4px 14px 14px; flex: 1; }
+  .modal-foot { padding: 10px 14px; flex-wrap: wrap; }
+  .kanban-col { flex-basis: 78vw; }
+  .btn.sm { height: 34px; }
+}

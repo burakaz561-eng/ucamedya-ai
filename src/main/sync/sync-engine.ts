@@ -28,6 +28,8 @@ export interface PushChange {
 
 /** Sunucu ile konuşan katman (gerçek HTTP ya da testte sahte sunucu). */
 export interface TeamTransport {
+  /** Sunucudaki eklenti sürümünün henüz tanımadığı tablolar: gönderilmez, giden kutusunda bekletilir */
+  unsupported?(): Promise<string[]>
   push(changes: PushChange[]): Promise<{ applied: { entity: string; uid: string; seq: number; data: Record<string, unknown>; deleted: boolean }[] }>
   changes(since: number, limit: number): Promise<{ changes: RemoteChange[]; more: boolean; last_seq: number }>
   hasFiles(uids: string[]): Promise<string[]>
@@ -250,8 +252,10 @@ export class SyncEngine {
     const tr = this.opts.transport()
     if (!tr) return 0
     let total = 0
+    const held = ((await tr.unsupported?.()) ?? []).filter((t) => this.isSynced(t))
+    const skip = held.length ? `entity NOT IN (${held.map((t) => `'${t}'`).join(',')})` : '1=1'
     for (let round = 0; round < 50; round++) {
-      const rows = this.db.all<{ id: number; entity: string; rid: number | null; uid: string | null; op: string }>('SELECT id, entity, rid, uid, op FROM sync_outbox ORDER BY id LIMIT 300')
+      const rows = this.db.all<{ id: number; entity: string; rid: number | null; uid: string | null; op: string }>(`SELECT id, entity, rid, uid, op FROM sync_outbox WHERE ${skip} ORDER BY id LIMIT 300`)
       if (!rows.length) break
       const maxId = rows[rows.length - 1].id
       // Aynı kayda ait ardışık değişiklikler tekilleştirilir (son durum gönderilir)
@@ -304,7 +308,7 @@ export class SyncEngine {
         })
         total += res.applied.length
       }
-      this.db.run('DELETE FROM sync_outbox WHERE id <= ?', maxId)
+      this.db.run(`DELETE FROM sync_outbox WHERE id <= ? AND ${skip}`, maxId)
     }
     return total
   }
@@ -345,6 +349,7 @@ export class SyncEngine {
   }
 
   private hasLocalPending(entity: string, uid: string): boolean {
+    if (!this.isSynced(entity)) return false // daha yeni bir sürümün tablosu
     if (this.db.get('SELECT 1 FROM sync_outbox WHERE entity = ? AND uid = ? LIMIT 1', entity, uid)) return true
     const row = this.db.get<{ rid: number }>(`SELECT rowid AS rid FROM ${entity} WHERE uid = ?`, uid)
     return !!row && !!this.db.get('SELECT 1 FROM sync_outbox WHERE entity = ? AND rid = ? AND uid IS NULL LIMIT 1', entity, row.rid)

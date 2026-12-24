@@ -1,6 +1,8 @@
 // Uygulama genelinde kullanılan sabit listeler. Kullanıcının düzenleyebildiği listeler
 // (aşamalar, hizmetler) veritabanına bu değerlerle tohumlanır; sonrasında veritabanı esas alınır.
 
+import { CONSULTING_SERVICES } from './sellers'
+
 export const APP_NAME = 'UcaMedya AI Growth Studio'
 export const BRAND_SITE = 'https://ucamedya.com.tr/'
 
@@ -86,7 +88,8 @@ export const DEFAULT_SERVICES: { key: string; name: string; description: string;
   { key: 'identity', name: 'Kurumsal kimlik tasarımı', description: 'Logo, renk, tipografi ve kurumsal kimlik kılavuzu.', unit: 'proje' },
   { key: 'social_design', name: 'Sosyal medya tasarımı', description: 'Markaya uygun sosyal medya gönderi ve hikâye tasarımları.', unit: 'ay' },
   { key: 'content', name: 'Dijital içerik üretimi', description: 'Fotoğraf, video ve metin içerik üretimi.', unit: 'ay' },
-  { key: 'maintenance', name: 'Web sitesi bakım ve destek hizmetleri', description: 'Güncelleme, yedekleme, güvenlik ve içerik desteği.', unit: 'ay' }
+  { key: 'maintenance', name: 'Web sitesi bakım ve destek hizmetleri', description: 'Güncelleme, yedekleme, güvenlik ve içerik desteği.', unit: 'ay' },
+  ...CONSULTING_SERVICES
 ]
 
 export const MESSAGE_TONES = [

@@ -2,7 +2,8 @@
 // PRAGMA user_version ile sürümlenir. Var olan bir migration ASLA değiştirilmez; değişiklik
 // yeni bir sürüm olarak eklenir (kullanıcı verisi güncellemede korunur).
 
-import { syncMigrationSql } from '../sync/sync-schema'
+import { sellerSyncSql, syncMigrationSql } from '../sync/sync-schema'
+import { CONSULTING_SERVICES } from '@shared/sellers'
 
 export interface Migration {
   version: number
@@ -549,5 +550,68 @@ INSERT INTO stages(key, label, color, position, terminal, system)
     version: 4,
     name: '0.4: ekip eşitlemesi (uid, giden kutusu, gölge kopya)',
     sql: syncMigrationSql()
+  },
+  {
+    version: 5,
+    name: '0.5: pazaryeri satıcı araştırması ve danışmanlık',
+    sql: `
+-- Satıcı profili: şirket kaydına (companies) bire bir bağlıdır; iletişim, teklif, görev ve geçmiş şirket kaydından gelir
+CREATE TABLE seller_profiles (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id) ON DELETE CASCADE,
+  brand TEXT,
+  brand_key TEXT,
+  categories TEXT,
+  source_links TEXT NOT NULL DEFAULT '[]',
+  research_notes TEXT,
+  stage TEXT NOT NULL DEFAULT 'to_research',
+  needs TEXT,
+  offered_service TEXT,
+  followup_at TEXT,
+  outcome TEXT,
+  reply_status TEXT NOT NULL DEFAULT 'none', -- none | waiting | positive | neutral | negative
+  last_contact_at TEXT,
+  data_origin TEXT,          -- KVKK: iletişim bilgisi nereden alındı
+  informed_at TEXT,          -- KVKK: aydınlatma yapıldığı tarih (kullanıcı beyanı)
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (${ts}),
+  updated_at TEXT NOT NULL DEFAULT (${ts})
+);
+CREATE INDEX idx_seller_stage ON seller_profiles(stage);
+
+CREATE TABLE seller_channels (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,     -- trendyol | amazon | hepsiburada | n11 | pazarama | ciceksepeti | own_site
+  status TEXT NOT NULL DEFAULT 'arastirilacak', -- var | bulunamadi | dogrulanmadi | arastirilacak
+  certainty TEXT NOT NULL DEFAULT 'estimate',   -- verified | estimate
+  source_url TEXT,
+  checked_at TEXT,
+  evidence TEXT,
+  updated_by TEXT,
+  updated_at TEXT NOT NULL DEFAULT (${ts}),
+  UNIQUE(company_id, channel)
+);
+
+-- Tek tek onaylanan WhatsApp taslakları. outreach_drafts ve kuyruktan bilinçli olarak ayrıdır: toplu veya otomatik gönderilemez
+CREATE TABLE seller_messages (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL,     -- first | followup
+  recipient_key TEXT,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft', -- draft | opened | sent | cancelled
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (${ts}),
+  confirmed_by TEXT,
+  opened_at TEXT,
+  sent_at TEXT
+);
+CREATE INDEX idx_seller_msg_company ON seller_messages(company_id);
+
+-- Danışmanlık hizmetleri (yalnızca kataloğu zaten olan kurulumlarda; yeni kurulum varsayılanlardan alır). Fiyat boş bırakılır.
+${CONSULTING_SERVICES.map((c) => `INSERT INTO services(key, name, description, unit, position) SELECT '${c.key}', '${c.name}', '${c.description}', '${c.unit}', (SELECT MAX(position) + 1 FROM services) WHERE EXISTS (SELECT 1 FROM services) AND NOT EXISTS (SELECT 1 FROM services WHERE key = '${c.key}');`).join('\n')}
+${sellerSyncSql()}
+`
   }
 ]

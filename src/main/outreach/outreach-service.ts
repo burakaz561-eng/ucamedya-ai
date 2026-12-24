@@ -309,7 +309,7 @@ export class OutreachService {
     const webReady = !!this.web?.available()
     const acc = d.channel === 'email' ? this.emailAccount() : wa
     const o = s.outreach
-    return checkEligibility({
+    const el = checkEligibility({
       channel: d.channel,
       recipientKey: rec?.key ?? '',
       contactKind: rec?.kind ?? 'corporate',
@@ -329,6 +329,12 @@ export class OutreachService {
       testMode: s.outreach.testMode,
       testRecipientReady: d.channel === 'email' ? !!emailKey(s.outreach.testRecipientEmail) : !!phoneKey(s.outreach.testRecipientPhone)
     })
+    // Pazaryeri satıcılarına toplu / otomatik WhatsApp gönderilmez: her mesaj satıcı ekranında tek tek onaylanır
+    if (d.channel === 'whatsapp' && this.db.get('SELECT 1 FROM seller_profiles WHERE company_id = ?', d.company_id)) {
+      el.ok = false
+      el.reasons.push('Pazaryeri satıcısı: WhatsApp mesajları toplu gönderilmez, Pazaryeri Satıcıları ekranında tek tek onaylanır.')
+    }
+    return el
   }
 
   setPermission(companyId: number, channel: Channel, status: string, legalBasis: string | null, purpose: string | null, evidence: string | null) {

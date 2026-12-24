@@ -30,11 +30,13 @@ import { ConceptService } from '../concepts/concept-service'
 import { Assistant } from '../assistant/assistant'
 import { TeamService } from '../sync/team-service'
 import { OfferService } from './offers'
+import { SellerService } from './sellers'
 import { StatsService } from './stats'
 import { BackupService } from './backup'
 import { researchReportHtml } from '../reports/templates'
 import { brandForPdf, htmlToPdf } from '../reports/pdf'
 import { verifyEmail, whatsappHealth, whatsappTemplates, type EmailAccount } from '../outreach/channels'
+import { shell } from 'electron'
 import type { CheckResult, JobEvent } from '@shared/types'
 
 export interface Paths {
@@ -59,6 +61,7 @@ export class AppServices {
   readonly assistant: Assistant
   readonly team: TeamService
   readonly offers: OfferService
+  readonly sellers: SellerService
   readonly stats: StatsService
   readonly backups: BackupService
   readonly agent: AgentBrowser
@@ -103,6 +106,7 @@ export class AppServices {
     this.concepts = new ConceptService(this.db, this.files, this.companies, this.settings)
     this.assistant = new Assistant(this.db, () => (this.settings.get().ai.enabled ? this.ai() : null))
     this.offers = new OfferService(this.db, this.files, this.companies, this.settings, change)
+    this.sellers = new SellerService(this.db, this.companies, this.offers, this.settings, change, (url) => shell.openExternal(url))
     this.stats = new StatsService(this.db)
     this.backups = new BackupService(this.db, () => this.settings.get().backup.dir || join(paths.userData, 'Yedekler'))
     this.research = new ResearchPipeline(

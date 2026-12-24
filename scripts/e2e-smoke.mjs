@@ -112,10 +112,10 @@ await step('sihirbaz: veri klasörü ve test modu, adımları geç', async () =>
 const pages = [
   ['Canlı Kontrol Merkezi', 'control'], ['AI Müşteri Bulucu', 'finder'], ['Sektör Araştırması', 'research'], ['Web Sitesi Analizi', 'analysis'], ['Müşteri Havuzu', 'companies'], ['Satış Panosu', 'pipeline'], ['Web Sitesi Talepleri', 'leads'],
   ['İletişim Merkezi', 'communication'], ['E-posta Kampanyaları', 'email'], ['WhatsApp İşlemleri', 'whatsapp'], ['AI Mesaj Stüdyosu', 'studio'],
-  ['Teklif ve Satış', 'offers'], ['Takip Planlayıcısı', 'followup'], ['Raporlar ve Analitik', 'reports'], ['Dosya Merkezi', 'files'],
+  ['Pazaryeri Satıcıları', 'sellers'], ['Teklif ve Satış', 'offers'], ['Takip Planlayıcısı', 'followup'], ['Raporlar ve Analitik', 'reports'], ['Dosya Merkezi', 'files'],
   ['Entegrasyonlar', 'integrations'], ['Görevler ve Otomasyonlar', 'automations'], ['Uygulama Ayarları', 'settings']
 ]
-await step('18 menü ekranının tamamı açılıyor (boş veriyle)', async () => {
+await step('19 menü ekranının tamamı açılıyor (boş veriyle)', async () => {
   for (const [label, key] of pages) {
     await ensureShown()
   await page.locator('.nav-item', { hasText: label }).click()

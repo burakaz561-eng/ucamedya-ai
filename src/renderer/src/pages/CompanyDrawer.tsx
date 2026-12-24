@@ -1,7 +1,7 @@
 // Müşteri kartı: tüm şirket bilgisi, iletişim kaynakları, izinler, analizler, mesajlar, teklifler, görevler, dosyalar, geçmiş.
 
 import { useEffect, useState } from 'react'
-import { ScanSearch, Sparkles, FolderOpen, Ban, Archive, Trash2, ShieldCheck, Plus, ExternalLink, Save, CheckCircle2, MessageSquareReply } from 'lucide-react'
+import { ScanSearch, Sparkles, FolderOpen, Ban, Archive, Trash2, ShieldCheck, Plus, ExternalLink, Save, CheckCircle2, MessageSquareReply, Store } from 'lucide-react'
 import { call, useApi } from '../lib/api'
 import { useNav } from '../lib/nav'
 import { Badge, Btn, Callout, Card, Field, Loading, Modal, Tabs, useAction, useConfirm } from '../components/ui'
@@ -50,6 +50,7 @@ export function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void
         <Btn size="sm" variant="primary" icon={<ScanSearch />} disabled={!c.website} title={c.website ? '' : 'Web sitesi yok'} onClick={() => run(() => call('analysis:runCompanies', { ids: [id] }), 'Analiz başlatıldı; bitince bildirim gelecek')}>{c.analyses.length ? 'Yeniden analiz et' : 'Analiz et'}</Btn>
         <Btn size="sm" icon={<Sparkles />} disabled={c.suppressed} onClick={() => run(() => call('drafts:createBulk', { companyIds: [id], channels: ['email', 'whatsapp'], tone: 'professional' }), 'Taslaklar hazırlanıyor')}>Mesaj taslağı</Btn>
         <Btn size="sm" icon={<Plus />} onClick={() => (onClose(), go('offers', { companyId: id, new: 1 }))}>Teklif hazırla</Btn>
+        <Btn size="sm" icon={<Store />} onClick={() => (onClose(), go('sellers', c.isSeller ? { open: id } : { new: 1, companyId: id, name: c.name }))}>{c.isSeller ? 'Satıcı kartı' : 'Pazaryeri satıcısı yap'}</Btn>
         <Btn size="sm" icon={<FolderOpen />} onClick={() => run(() => call('companies:openFolder', { id }))}>Klasörü aç</Btn>
         {c.website && <Btn size="sm" icon={<ExternalLink />} onClick={() => call('shell:openExternal', { url: c.website })}>Siteyi aç</Btn>}
         <div className="spacer" />
@@ -206,7 +207,7 @@ export function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void
           {c.activity.map((a: any) => (
             <div key={a.id} className="ev small">
               <b>{a.action}</b> {a.detail && <span className="muted">— {a.detail}</span>}
-              <div className="tiny faint">{fmtDate(a.created_at, true)} · {a.actor === 'system' ? 'Sistem' : 'Kullanıcı'}</div>
+              <div className="tiny faint">{fmtDate(a.created_at, true)} · {a.actor === 'system' ? 'Sistem' : a.actor === 'user' ? 'Kullanıcı' : a.actor}</div>
             </div>
           ))}
         </div>

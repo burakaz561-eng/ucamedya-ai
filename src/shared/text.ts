@@ -82,7 +82,7 @@ export function domainOf(url: string | null | undefined): string {
 }
 
 /** Sosyal medya / rehber / pazar yeri adresleri "resmî web sitesi" sayılmaz. */
-export const NON_OFFICIAL_HOSTS = /(^|\.)(facebook|instagram|twitter|x|linkedin|youtube|tiktok|sahibinden|hepsiburada|trendyol|n11|google|goo\.gl|wa\.me|whatsapp|yandex|foursquare|tripadvisor|yelp|zomato|yemeksepeti|getir|linktr\.ee|sites\.google|business\.site|blogspot|wixsite|armut|bionluk|firmasec|bulurum|rehber|yellowpages|cylex|kariyer|emlakjet|hepsiemlak|zingat)\./i
+export const NON_OFFICIAL_HOSTS = /(^|\.)(facebook|instagram|twitter|x|linkedin|youtube|tiktok|sahibinden|hepsiburada|trendyol|n11|amazon|pazarama|ciceksepeti|google|goo\.gl|wa\.me|whatsapp|yandex|foursquare|tripadvisor|yelp|zomato|yemeksepeti|getir|linktr\.ee|sites\.google|business\.site|blogspot|wixsite|armut|bionluk|firmasec|bulurum|rehber|yellowpages|cylex|kariyer|emlakjet|hepsiemlak|zingat)\./i
 
 export function isOfficialWebsite(url: string | null | undefined): boolean {
   const d = domainOf(url)

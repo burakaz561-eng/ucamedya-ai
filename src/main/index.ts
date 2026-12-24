@@ -33,8 +33,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 1100,
-    minHeight: 700,
+    minWidth: 480,
+    minHeight: 600,
     show: false,
     title: APP_NAME,
     icon: existsSync(iconPath()) ? iconPath() : undefined,

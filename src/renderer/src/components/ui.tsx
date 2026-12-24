@@ -128,12 +128,22 @@ export function Chips({ options, value, onChange }: { options: { key: string; la
   )
 }
 
+const openModals: object[] = []
+
 export function Modal({ title, sub, onClose, children, footer, size }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'xl' }) {
+  // Üst üste açık pencerelerde Esc yalnızca en üsttekini kapatır
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const me = {}
+    openModals.push(me)
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && openModals[openModals.length - 1] === me && close.current()
     window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
-  }, [onClose])
+    return () => {
+      window.removeEventListener('keydown', h)
+      openModals.splice(openModals.indexOf(me), 1)
+    }
+  }, [])
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${size ?? ''}`} role="dialog" aria-modal="true">
