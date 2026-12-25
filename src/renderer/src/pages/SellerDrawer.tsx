@@ -1,6 +1,6 @@
 // Satıcı kartı: kanal araştırması, bilgiler, fırsat ve puan, danışmanlık, WhatsApp (tek tek onaylı) ve geçmiş.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Search, Save, ExternalLink, Pencil, Ban, FileSignature, MessageCircle, Plus, UserRound, Check, X, Trash2 } from 'lucide-react'
 import { call, useApi } from '../lib/api'
 import { useNav } from '../lib/nav'
@@ -97,25 +97,67 @@ export function SellerDrawer({ id, onClose }: { id: number; onClose: () => void 
 }
 
 // ---------------- Kanal araştırması ----------------
+type Found = { title: string; url: string }[]
 function Channels({ d, reload }: { d: Detail; reload: () => void }) {
   const [edit, setEdit] = useState<string | null>(null)
+  const [seen, setSeen] = useState<string | null>(null)
+  const [found, setFound] = useState<Record<string, Found>>({})
+  const [opened, setOpened] = useState<string[]>([])
+  const [searching, setSearching] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const { data: ready } = useApi<boolean>('sellers:finderReady', undefined, ['integrations'])
+  const { go } = useNav()
+  const live = useRef(true)
+  useEffect(() => (live.current = true, () => void (live.current = false)), [])
   const today = localDay()
+  // Güncel ve doğrulanmış kanallar yeniden aranmaz; her kanal bir ücretli sorgudur
+  const todo = d.channels.filter((c) => c.channel !== 'trendyol' && dataState(c, today) !== 'verified').map((c) => c.channel)
+  const findAll = async () => {
+    setErr(null)
+    setFound({})
+    for (const ch of todo) {
+      if (!live.current) return
+      setSearching(ch)
+      try {
+        const r = await call<Found>('sellers:findChannel', { id: d.id, channel: ch })
+        if (live.current) setFound((x) => ({ ...x, [ch]: r }))
+      } catch (e) {
+        if (live.current) setErr((e as Error).message)
+        break
+      }
+    }
+    if (live.current) setSearching(null)
+  }
   return (
     <div className="col" style={{ gap: 12 }}>
       <Callout>Uygulama pazaryerlerini kendisi taramaz. "Ara" düğmesi, sitenin arama sayfasını tarayıcınızda açar; gördüğünüzü siz kaydedersiniz.</Callout>
+      <div className="row wrap">
+        {ready ? <Btn icon={<Search />} disabled={!!searching || !todo.length} onClick={findAll}>{searching ? `Aranıyor: ${channelDef(searching).label}…` : 'Bağlantıları benim için ara'}</Btn> : <Btn icon={<Search />} onClick={() => go('integrations')}>Otomatik bağlantı araması için anahtar ekle</Btn>}
+        <span className="small muted">{ready ? (todo.length ? `${todo.length} arama kullanır. Bulunanlar kaydedilmez; açıp baktıktan sonra siz kaydedersiniz.` : 'Bütün kanallar güncel ve doğrulanmış.') : 'Brave Search ile diğer kanallardaki mağaza bağlantılarını arar.'}</span>
+      </div>
+      {err && <Callout tone="danger">{err}</Callout>}
       <div className="grid g2">
         {d.channels.map((c) => {
           const def = channelDef(c.channel)
           const st = dataState(c, today)
-          return edit === c.channel ? <ChannelForm key={c.channel} d={d} c={c} close={() => setEdit(null)} saved={() => (setEdit(null), reload())} /> : (
+          return edit === c.channel ? <ChannelForm key={c.channel} d={d} c={seen ? { ...c, status: 'var', certainty: 'verified', source_url: seen, evidence: 'Web aramasıyla bulundu, sayfası açılıp bakıldı.' } : c} close={() => setEdit(null)} saved={() => (setEdit(null), setFound((x) => { const { [c.channel]: _, ...rest } = x; return rest }), reload())} /> : (
             <div key={c.channel} className="card pad col" style={{ gap: 8 }}>
               <div className="row wrap"><b style={{ flex: 1 }}>{def.label}</b><Badge tone={statusOf(c.status).tone}>{statusOf(c.status).label}</Badge>{c.status !== 'arastirilacak' && <Badge tone={DATA_STATES[st].tone}>{DATA_STATES[st].label}</Badge>}</div>
               <div className="small muted">{c.checked_at ? `Kontrol: ${fmtDate(c.checked_at)}` : 'Kontrol tarihi yok'}{c.evidence ? ` · ${c.evidence}` : ''}</div>
+              {found[c.channel] && !found[c.channel].length && <div className="small muted">Aramada çıkmadı. Bu, satıcının burada olmadığı anlamına gelmez; "Ara" ile kendiniz de bakın.</div>}
+              {found[c.channel]?.map((h) => (
+                <div key={h.url} className="find-hit">
+                  <div className="small ellipsis" title={h.url}><b>{h.title}</b><div className="tiny muted ellipsis">{h.url}</div></div>
+                  {opened.includes(h.url)
+                    ? <Btn size="sm" variant="primary" icon={<Check />} onClick={() => (setSeen(h.url), setEdit(c.channel))}>Baktım, bu satıcı</Btn>
+                    : <Btn size="sm" icon={<ExternalLink />} onClick={() => (call('shell:openExternal', { url: h.url }), setOpened((o) => [...o, h.url]))}>Aç ve bak</Btn>}
+                </div>
+              ))}
               <div className="row wrap">
                 <SearchBtns d={d} channel={c.channel} />
                 {c.source_url && <Btn size="sm" variant="ghost" icon={<ExternalLink />} title={c.source_url} onClick={() => call('shell:openExternal', { url: c.source_url })}>Kaynak</Btn>}
                 <div className="spacer" />
-                <Btn size="sm" icon={<Pencil />} onClick={() => setEdit(c.channel)}>Durumu kaydet</Btn>
+                <Btn size="sm" icon={<Pencil />} onClick={() => (setSeen(null), setEdit(c.channel))}>Durumu kaydet</Btn>
               </div>
             </div>
           )

@@ -20,7 +20,7 @@ import { GmailWeb } from '../automation/gmail-web'
 import { RoundcubeWeb } from '../automation/roundcube-web'
 import { crawlContacts } from '../research/contact-crawler'
 import { log } from '../logger'
-import { GooglePlacesProvider, SerpApiProvider, BraveProvider, type SearchProvider } from '../integrations/search/providers'
+import { GooglePlacesProvider, SerpApiProvider, BraveProvider, braveWeb, type SearchProvider } from '../integrations/search/providers'
 import { AnalysisService } from './analysis-service'
 import { JobEngine } from '../jobs/engine'
 import { ResearchPipeline } from '../research/pipeline'
@@ -31,6 +31,7 @@ import { Assistant } from '../assistant/assistant'
 import { TeamService } from '../sync/team-service'
 import { OfferService } from './offers'
 import { SellerService } from './sellers'
+import { SellerFinder } from './seller-finder'
 import { StatsService } from './stats'
 import { BackupService } from './backup'
 import { researchReportHtml } from '../reports/templates'
@@ -62,6 +63,7 @@ export class AppServices {
   readonly team: TeamService
   readonly offers: OfferService
   readonly sellers: SellerService
+  readonly sellerFinder: SellerFinder
   readonly stats: StatsService
   readonly backups: BackupService
   readonly agent: AgentBrowser
@@ -84,7 +86,7 @@ export class AppServices {
     this.lock = new AppLock(this.settings)
     this.files = new FileStore(this.db, () => this.settings.get().dataDir || join(paths.documents, 'UcaMedya AI Data'))
     this.companies = new CompanyService(this.db, this.files)
-    this.http = new PoliteFetcher(fetch, 1500)
+    this.http = new PoliteFetcher((u, i) => fetch(u, i), 1500)
     this.team = new TeamService(this.db, this.settings, this.secrets, () => this.settings.get().dataDir || join(paths.documents, 'UcaMedya AI Data'), (scope) => this.emit('data-changed', { scope }), (m) => log('info', m))
     this.companies.actorName = () => this.team.user()?.name ?? null
     const change = (scope: string, id?: number) => {
@@ -107,6 +109,10 @@ export class AppServices {
     this.assistant = new Assistant(this.db, () => (this.settings.get().ai.enabled ? this.ai() : null))
     this.offers = new OfferService(this.db, this.files, this.companies, this.settings, change)
     this.sellers = new SellerService(this.db, this.companies, this.offers, this.settings, change, (url) => shell.openExternal(url))
+    this.sellerFinder = new SellerFinder(this.db, () => {
+      const key = this.secrets.get('brave_key')
+      return key ? (q, offset) => braveWeb(this.http, key, q, offset) : null
+    })
     this.stats = new StatsService(this.db)
     this.backups = new BackupService(this.db, () => this.settings.get().backup.dir || join(paths.userData, 'Yedekler'))
     this.research = new ResearchPipeline(

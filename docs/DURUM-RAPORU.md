@@ -2,6 +2,16 @@
 
 Sürüm **0.2.1** · 2026-10-24 · Windows 11 üzerinde derlendi ve test edildi.
 
+## 0.5.1 — Satıcı bul
+
+- Kullanıcı isteği (2026-12-25): satıcıları elle eklemek yerine arayıp bulmak.
+- **Satıcı bul** penceresi (`pages/SellerFinder.tsx`, `services/seller-finder.ts`): kategori → Brave Search API → sonuçlardan Trendyol mağaza sayfaları (`/magaza/…-m-<id>`). Kayıtlı mağaza işaretlenir.
+- Satıcı kartı → Kanal araştırması → **Bağlantıları benim için ara**: doğrulanmamış her kanal için bir sorgu.
+- Brave şartları (3(b)(i), 1 Eylül 2026) sonuçların saklanmasını/veritabanı yapılmasını yasaklar. Bu yüzden hiçbir sonuç kaydedilmez; kullanıcı sayfayı açıp baktıktan sonra tek tek kaydeder, toplu ekleme bilinçli olarak yoktur. Boş sonuç "Bulunamadı" sayılmaz.
+- Test: `tests/seller-finder.test.ts` (10), e2e-sellers 15 adım (Brave yanıtı sahte).
+- 🟡 Denenmedi: gerçek Brave anahtarı; `site:trendyol.com/magaza` aramasının gerçekte kaç mağaza getirdiği.
+- ⚠️ Müşteri araştırmasında sağlayıcı olarak Brave seçilirse sonuçlar eskiden olduğu gibi müşteri havuzuna yazılır; Brave şartları açısından ayrıca ele alınmalı. Varsayılan sağlayıcı Brave değildir.
+
 ## 0.5.0 — Pazaryeri satıcı araştırması ve danışmanlık
 
 - Kullanıcı isteği (2026-12-24): Trendyol satıcılarının hangi kanallarda olduğunu araştırıp danışmanlık satmak.

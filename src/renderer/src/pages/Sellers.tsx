@@ -6,6 +6,7 @@ import { call, useApi } from '../lib/api'
 import { useNav } from '../lib/nav'
 import { Badge, Btn, Callout, Card, Empty, ErrorBox, Field, Loading, Modal, Stat, Tabs, useAction, useConfirm } from '../components/ui'
 import { DataTable, type Col } from '../components/DataTable'
+import { SellerFinder } from './SellerFinder'
 import { ChannelMarks, SellerDrawer, type SellerRow } from './SellerDrawer'
 import { fmtDate } from '../lib/format'
 import type { PageProps } from '../lib/page'
@@ -33,6 +34,7 @@ export default function Sellers({ params }: PageProps) {
   const [f, setF] = useState<Filters>(NO_FILTER)
   const [open, setOpen] = useState<number | null>((params.open as number) ?? null)
   const [adding, setAdding] = useState<{ companyId?: number; name?: string } | null>(params.new ? { companyId: params.companyId as number | undefined, name: params.name as string | undefined } : null)
+  const [finding, setFinding] = useState(false)
   const filters = useMemo(() => ({ ...f, onlyOpportunities: tab === 'opportunities' }), [f, tab])
   const { data: rows, error, reload } = useApi<SellerRow[]>('sellers:list', filters, ['sellers', 'companies'])
   const { data: report } = useApi<Report>('sellers:report', undefined, ['sellers', 'companies'])
@@ -48,7 +50,8 @@ export default function Sellers({ params }: PageProps) {
           <p>Trendyol satıcılarının hangi kanallarda olduğunu araştırın, boşlukları fırsata çevirin. Doğrulanmamış bilgi puana ve mesajlara girmez.</p>
         </div>
         <div className="actions">
-          <Btn variant="primary" icon={<Plus />} onClick={() => setAdding({})}>Yeni satıcı</Btn>
+          <Btn icon={<Plus />} onClick={() => setAdding({})}>Yeni satıcı</Btn>
+          <Btn variant="primary" icon={<Search />} onClick={() => setFinding(true)}>Satıcı bul</Btn>
         </div>
       </div>
       <Tabs value={tab} onChange={setTab} items={[
@@ -65,9 +68,10 @@ export default function Sellers({ params }: PageProps) {
           toolbar={<><Btn size="sm" icon={<Download />} disabled={busy || !rows.length} onClick={() => exportFile(tab === 'opportunities' ? 'opportunities' : 'research', 'xlsx')}>Excel</Btn><Btn size="sm" icon={<Download />} disabled={busy || !rows.length} onClick={() => exportFile(tab === 'opportunities' ? 'opportunities' : 'research', 'csv')}>CSV</Btn></>}
           empty={filtered ? <Empty title="Bu filtrelere uyan kayıt yok" action={<Btn icon={<FilterX />} onClick={() => setF(NO_FILTER)}>Filtreleri temizle</Btn>} />
             : tab === 'opportunities' ? <Empty title="Henüz fırsat yok">Bir satıcının Trendyol'da olduğunu, sonra diğer kanallardaki durumunu kaydettiğinizde fırsatlar burada sıralanır.</Empty>
-              : <Empty title="Henüz satıcı kaydı yok" action={<Btn variant="primary" icon={<Plus />} onClick={() => setAdding({})}>İlk satıcıyı ekle</Btn>}>Trendyol mağaza adını ve bağlantısını yazarak başlayın.</Empty>}
+              : <Empty title="Henüz satıcı kaydı yok" action={<div className="row"><Btn variant="primary" icon={<Search />} onClick={() => setFinding(true)}>Kategoriyle satıcı bul</Btn><Btn icon={<Plus />} onClick={() => setAdding({})}>Kendim ekleyeyim</Btn></div>}>Kategori yazarak Trendyol mağazalarını arayın veya bildiğiniz bir satıcıyı ekleyin.</Empty>}
         />
       )}
+      {finding && <SellerFinder onClose={() => setFinding(false)} onOpen={(id) => (setFinding(false), setOpen(id))} />}
       {adding && <AddSeller initial={adding} onClose={() => setAdding(null)} onOpen={(id) => (setAdding(null), setOpen(id))} />}
       {open != null && <SellerDrawer id={open} onClose={() => setOpen(null)} />}
     </div>
@@ -245,8 +249,8 @@ function ReportView({ r, onExport, busy }: { r: Report; onExport: (k: 'opportuni
 }
 
 // ---------------- Yeni kayıt ----------------
-function AddSeller({ initial, onClose, onOpen }: { initial: { companyId?: number; name?: string }; onClose: () => void; onOpen: (id: number) => void }) {
-  const [f, setF] = useState({ name: initial.name ?? '', brand: '', trendyolUrl: '', website: '', sector: '', categories: '', city: '', phone: '', email: '', sourceLinks: '', researchNotes: '', dataOrigin: '' })
+export function AddSeller({ initial, onClose, onOpen, onSaved }: { initial: { companyId?: number; name?: string; trendyolUrl?: string; categories?: string }; onClose: () => void; onOpen: (id: number) => void; onSaved?: (id: number) => void }) {
+  const [f, setF] = useState({ name: initial.name ?? '', brand: '', trendyolUrl: initial.trendyolUrl ?? '', website: '', sector: '', categories: initial.categories ?? '', city: '', phone: '', email: '', sourceLinks: '', researchNotes: '', dataOrigin: '' })
   const [companyId, setCompanyId] = useState(initial.companyId)
   const [similar, setSimilar] = useState<Similar[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -274,11 +278,11 @@ function AddSeller({ initial, onClose, onOpen }: { initial: { companyId?: number
         throw e
       }
     }, 'Satıcı kaydedildi')
-    if (id) onOpen(id)
+    if (id) (onSaved ?? onOpen)(id)
   }
   const block = similar.some((s) => s.certain)
   return (
-    <Modal title="Yeni satıcı" sub="Yalnızca ad zorunlu. Diğer bilgileri araştırdıkça ekleyebilirsiniz." onClose={onClose} size="wide" footer={<><Btn onClick={onClose}>Vazgeç</Btn><Btn variant="primary" disabled={busy || block} onClick={submit}>Kaydet ve araştırmaya başla</Btn></>}>
+    <Modal title="Yeni satıcı" sub="Yalnızca ad zorunlu. Diğer bilgileri araştırdıkça ekleyebilirsiniz." onClose={onClose} size="wide" footer={<><Btn onClick={onClose}>Vazgeç</Btn><Btn variant="primary" disabled={busy || block} onClick={submit}>{onSaved ? 'Kaydet' : 'Kaydet ve araştırmaya başla'}</Btn></>}>
       <div className="col" style={{ gap: 14 }}>
         {err && <Callout tone="danger">{err}</Callout>}
         {companyId && <Callout tone="brand">Satıcı bilgileri, Müşteri Havuzu'ndaki <b>{f.name}</b> kaydına eklenecek. Oradaki dolu bilgiler değişmez.</Callout>}

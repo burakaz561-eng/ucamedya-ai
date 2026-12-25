@@ -2,7 +2,7 @@
 // Buradaki her şey saf fonksiyondur (veritabanı/arayüz yok) ve tek ilkeye dayanır:
 // doğrulanmamış bilgi hiçbir yerde doğrulanmış gibi puanlanmaz, yazılmaz veya müşteriye söylenmez.
 
-import { domainOf } from './text'
+import { cleanBusinessName, companyNameKey, domainOf, fold, isOfficialWebsite } from './text'
 
 // ---------------- Kanallar ----------------
 export type ChannelKey = 'trendyol' | 'amazon' | 'hepsiburada' | 'n11' | 'pazarama' | 'ciceksepeti' | 'own_site'
@@ -34,6 +34,39 @@ export const CHANNEL_KEYS = SELLER_CHANNELS.map((c) => c.key) as [ChannelKey, ..
 export const channelDef = (k: string) => SELLER_CHANNELS.find((c) => c.key === k)!
 /** Pazaryerinin kendi araması sonuç vermezse: yalnızca o sitede Google araması */
 export const googleSiteSearch = (k: ChannelKey, q: string) => google(channelDef(k).domain ? `site:${channelDef(k).domain} "${q}"` : `"${q}" iletişim`)
+
+const onDomain = (url: string, domain: string) => {
+  const d = domainOf(url)
+  return d === domain || d.endsWith(`.${domain}`)
+}
+
+/** Trendyol mağaza sayfası adresinden mağaza kimliği, sade adres ve ad. Ürün/kategori sayfaları mağaza sayılmaz (null). */
+export function trendyolStore(url: string, title: string): { storeId: string; name: string; url: string } | null {
+  if (!onDomain(url, 'trendyol.com')) return null
+  const m = /\/magaza\/(?:profil\/)?([^/?#]+?)-m-(\d+)(?:[/?#]|$)/i.exec(url)
+  if (!m) return null
+  const [, slug, storeId] = m
+  const t = cleanBusinessName(title.replace(/\s*[-|–]\s*Trendyol.*$/i, '').replace(/\s+(Ürünleri|Mağazası)?,?\s*(İndirimleri|Kampanyaları|Modelleri|Fiyatları)\b.*$/i, ''))
+  // Başlık mağazayı anlatmıyorsa (reklam sloganı vb.) adresteki ad kullanılır
+  const word = fold(slug).split('-').find((w) => w.length > 2)
+  const ok = t.length >= 2 && t.length <= 80 && (!word || fold(t).replace(/[^a-z0-9]/g, '').includes(word))
+  const name = ok ? t : slug.split('-').map((w) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ')
+  return { storeId, name, url: `https://www.trendyol.com/magaza/${slug}-m-${storeId}` }
+}
+
+/** Arama sonucu gerçekten bu kanala ait mi ve satıcının adını taşıyor mu? */
+export function matchChannelHit(channel: ChannelKey, brand: string, url: string, title: string): boolean {
+  const { domain } = channelDef(channel)
+  if (!/^https?:\/\//i.test(url) || (domain ? !onDomain(url, domain) : !isOfficialWebsite(url))) return false
+  let path = url
+  try {
+    path = decodeURIComponent(url)
+  } catch { /* bozuk kodlama: ham adres kullanılır */ }
+  // Kendi sitesinde ad alan adında geçmeli; haber/rehber sayfaları satıcının sitesi değildir
+  const text = fold(domain ? `${title} ${path}` : domainOf(url)).replace(/[^a-z0-9]/g, '')
+  const words = companyNameKey(brand).split(' ').filter((w) => w.length > 1)
+  return words.length > 0 && (domain ? words.every((w) => text.includes(w)) : text.includes(words[0]))
+}
 
 export type ChannelStatus = 'var' | 'bulunamadi' | 'dogrulanmadi' | 'arastirilacak'
 export const CHANNEL_STATUSES: { key: ChannelStatus; label: string; tone: string; hint: string }[] = [

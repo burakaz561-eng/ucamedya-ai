@@ -179,6 +179,27 @@ export class SerpApiProvider implements SearchProvider {
   }
 }
 
+export interface WebRow { title: string; url: string; description?: string }
+
+/** Tek Brave web araması isteği (en fazla 20 satır, sayfa 0–9). Sonuç önbelleğe alınmaz ve kaydedilmez. */
+export async function braveWeb(http: PoliteFetcher, apiKey: string, query: string, offset = 0, signal?: AbortSignal): Promise<WebRow[]> {
+  try {
+    const { data } = await http.json<{ web?: { results?: WebRow[] } }>(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&country=TR&search_lang=tr&count=20&offset=${offset}`, {
+      respectRobots: false,
+      retries: 1,
+      signal,
+      headers: { 'X-Subscription-Token': apiKey },
+      minIntervalMs: 1100
+    })
+    return data.web?.results ?? []
+  } catch (e) {
+    // Brave geçersiz anahtarı 401 yerine 422 ile de bildirir
+    if (e instanceof FetchError && e.status === 422 && /TOKEN/i.test(e.message)) throw new Error('Brave Search API: anahtar geçerli değil. Entegrasyonlar ekranından kontrol edin.')
+    if (e instanceof FetchError && e.status === 402) throw new QuotaError('Brave Search API: hesabınızdaki kredi bitmiş görünüyor (HTTP 402).')
+    rethrow(e, 'Brave Search API')
+  }
+}
+
 export class BraveProvider implements SearchProvider {
   key = 'brave' as const
   label = 'Brave Search API'
@@ -190,21 +211,7 @@ export class BraveProvider implements SearchProvider {
   async search(query: string, opts: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
     const out: SearchHit[] = []
     for (let offset = 0; offset < 5 && out.length < opts.limit; offset++) {
-      let data: { web?: { results?: { title: string; url: string; description?: string }[] } }
-      try {
-        data = (
-          await this.http.json<typeof data>(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&country=TR&search_lang=tr&count=20&offset=${offset}`, {
-            respectRobots: false,
-            retries: 1,
-            signal: opts.signal,
-            headers: { 'X-Subscription-Token': this.apiKey },
-            minIntervalMs: 1100
-          })
-        ).data
-      } catch (e) {
-        rethrow(e, this.label)
-      }
-      const rows = data.web?.results ?? []
+      const rows = await braveWeb(this.http, this.apiKey, query, offset, opts.signal)
       for (const r of rows) {
         if (!isOfficialWebsite(r.url)) continue
         const origin = new URL(r.url).origin

@@ -367,6 +367,13 @@ export function registerIpc(s: AppServices, getWindow: () => BrowserWindow | nul
       const v = z.object({ channel: z.enum(CHANNEL_KEYS), q: str(200).min(2), via: z.enum(['site', 'google']) }).parse(p)
       return shell.openExternal(v.via === 'site' ? channelDef(v.channel).search(v.q) : googleSiteSearch(v.channel, v.q))
     },
+    // Brave Search API (kullanıcının anahtarı). Sonuçlar saklanmaz, yalnızca ekrana döner
+    'sellers:finderReady': () => s.sellerFinder.ready(),
+    'sellers:discover': (p) => {
+      const v = z.object({ q: str(120), page: z.number().int().min(0).max(9).default(0), variant: z.number().int().min(0).max(1).optional() }).parse(p)
+      return s.sellerFinder.discover(v.q, v.page, v.variant)
+    },
+    'sellers:findChannel': (p) => s.sellerFinder.findChannel(id.parse(p?.id), z.enum(CHANNEL_KEYS).parse(p?.channel)),
     'sellers:setStage': (p) => s.sellers.setStage(id.parse(p?.id), z.enum(SELLER_STAGE_KEYS).parse(p?.stage)),
     'sellers:logContact': (p) => s.sellers.logContact(id.parse(p?.id), z.object({ channel: z.enum(['phone', 'whatsapp', 'email', 'meeting']), direction: z.enum(['in', 'out', 'note']), summary: str(300), body: optStr(5000), occurredAt: optStr(40), replyStatus: z.enum(REPLY_KEYS).nullable().optional(), optOut: z.boolean().optional() }).parse(p?.contact)),
     'sellers:createOffer': (p) => s.sellers.createOffer(id.parse(p?.id), ids.min(1).max(50).parse(p?.serviceIds)),
