@@ -20,7 +20,7 @@ import { EMAIL_PRESETS } from './outreach/channels'
 import { isOpenableUrl } from './http/url-safety'
 import tr from '@shared/data/tr-cities.json'
 import { APP_NAME } from '@shared/constants'
-import { CHANNEL_KEYS, REPLY_KEYS, SELLER_STAGE_KEYS, googleSiteSearch, channelDef, type ChannelRecord } from '@shared/sellers'
+import { CHANNEL_KEYS, REPLY_KEYS, SELLER_STAGE_KEYS, googleSiteSearch, googleStoreSearch, channelDef, type ChannelRecord } from '@shared/sellers'
 import { detectBrowsers } from './automation/agent-browser'
 import { phoneKey, emailKey } from '@shared/text'
 
@@ -368,6 +368,14 @@ export function registerIpc(s: AppServices, getWindow: () => BrowserWindow | nul
       return shell.openExternal(v.via === 'site' ? channelDef(v.channel).search(v.q) : googleSiteSearch(v.channel, v.q))
     },
     // Brave Search API (kullanıcının anahtarı). Sonuçlar saklanmaz, yalnızca ekrana döner
+    'sellers:openStoreSearch': (p) => shell.openExternal(googleStoreSearch(str(120).min(2).parse(p?.q))),
+    'sellers:markStores': (p) => s.sellerFinder.markKnown(z.array(z.object({ storeId: str(20), name: str(200), url: str(1000) })).max(500).parse(p?.stores)),
+    'sellers:addStores': (p) => {
+      const v = z.object({ stores: z.array(z.object({ name: str(200), url: str(1000) })).min(1).max(200), category: optStr(500) }).parse(p)
+      const r = s.sellers.addStores(v.stores, v.category)
+      for (const cid of r.added) s.analysis.rescore(cid)
+      return r
+    },
     'sellers:finderReady': () => s.sellerFinder.ready(),
     'sellers:discover': (p) => {
       const v = z.object({ q: str(120), page: z.number().int().min(0).max(9).default(0), variant: z.number().int().min(0).max(1).optional() }).parse(p)

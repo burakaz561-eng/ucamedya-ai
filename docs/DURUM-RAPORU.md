@@ -2,6 +2,14 @@
 
 Sürüm **0.2.1** · 2026-10-24 · Windows 11 üzerinde derlendi ve test edildi.
 
+## 0.5.2 — Satıcı bul: ücretsiz yol
+
+- Kullanıcı isteği (2026-12-25): API parası ödemek istemiyor.
+- Varsayılan yol: kategori → **Google'da ara** (kullanıcının tarayıcısında açılır) → kullanıcı Ctrl+A / Ctrl+C → pencereye Ctrl+V → uygulama yalnızca mağaza bağlantılarını ayıklar (`pastedStores`) → seçilenler topluca eklenir. Google otomatik okunmaz.
+- Toplu eklenenlerde Trendyol "Doğrulanmadı" başlar; puan ve fırsat getirmez. Aynı mağaza veya kesin tekrar atlanır, nedeni gösterilir.
+- Brave yalnızca anahtar girildiyse görünür; anahtar yoksa ekranda hiçbir uyarı yoktur.
+- 🟡 Denenmedi: gerçek bir Google sayfasının kopyası (Claude'un tarayıcısına robot kontrolü çıktı, aşılmadı).
+
 ## 0.5.1 — Satıcı bul
 
 - Kullanıcı isteği (2026-12-25): satıcıları elle eklemek yerine arayıp bulmak.

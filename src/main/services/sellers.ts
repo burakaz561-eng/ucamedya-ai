@@ -32,6 +32,8 @@ export interface SellerInput {
   phone?: string | null
   email?: string | null
   trendyolUrl?: string | null
+  /** Mağazaya bakılmadan eklendiyse Trendyol "Doğrulanmadı" başlar */
+  trendyolUnseen?: boolean
   sourceLinks?: string[]
   researchNotes?: string | null
   dataOrigin?: string | null
@@ -152,7 +154,9 @@ export class SellerService {
     const links = this.cleanLinks(i.sourceLinks ?? [])
     const today = this.today()
     const trendyol: ChannelRecord | null = clean(i.trendyolUrl)
-      ? { channel: 'trendyol', status: 'var', certainty: 'verified', source_url: i.trendyolUrl!.trim(), checked_at: today, evidence: 'Mağaza/ürün bağlantısı kayıt sırasında girildi.' }
+      ? i.trendyolUnseen
+        ? { channel: 'trendyol', status: 'dogrulanmadi', certainty: 'estimate', source_url: i.trendyolUrl!.trim(), checked_at: null, evidence: 'Arama listesinden eklendi; mağazaya henüz bakılmadı.' }
+        : { channel: 'trendyol', status: 'var', certainty: 'verified', source_url: i.trendyolUrl!.trim(), checked_at: today, evidence: 'Mağaza/ürün bağlantısı kayıt sırasında girildi.' }
       : null
     if (trendyol) {
       const e = validateChannel(trendyol, today)
@@ -187,6 +191,20 @@ export class SellerService {
       this.changed()
       return cid
     })
+  }
+
+  /** Kullanıcının yapıştırdığı listeden seçtikleri. Kayıtlı görünenler atlanır, hiçbiri doğrulanmış sayılmaz. */
+  addStores(stores: { name: string; url: string }[], category?: string | null): { added: number[]; skipped: { name: string; reason: string }[] } {
+    const added: number[] = []
+    const skipped: { name: string; reason: string }[] = []
+    for (const s of stores) {
+      try {
+        added.push(this.create({ name: s.name, trendyolUrl: s.url, trendyolUnseen: true, categories: category }))
+      } catch (e) {
+        skipped.push({ name: s.name, reason: (e as Error).message })
+      }
+    }
+    return { added, skipped }
   }
 
   private cleanLinks(links: string[]): string[] {

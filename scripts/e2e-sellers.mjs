@@ -21,7 +21,21 @@ page.setDefaultTimeout(10000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 const inv = (ch, p) => page.evaluate(([c, x]) => window.api.invoke(c, x), [ch, p])
-const size = (width, height) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), { width, height })
+const size = async (width, height) => {
+  // Büyütülmüş pencerede boyut komutu hemen işlemez; gerçekten uygulanana kadar yinelenir
+  let got
+  for (let k = 0; k < 20; k++) {
+    got = await app.evaluate(async ({ BrowserWindow }, s) => {
+      const w = BrowserWindow.getAllWindows()[0]
+      if (w.isMaximized()) w.unmaximize()
+      w.setContentSize(s.width, s.height)
+      await new Promise((r) => setTimeout(r, 200))
+      return [w.getContentSize()[0], w.isMaximized(), w.isMinimized()]
+    }, { width, height })
+    if (Math.abs(got[0] - width) <= 20 && Math.abs((await page.evaluate(() => window.innerWidth)) - width) <= 20) return
+  }
+  if (width < 900) throw new Error(`pencere daralmadı: ${got}, sayfa ${await page.evaluate(() => window.innerWidth)}`)
+}
 const shot = (n) => page.screenshot({ path: join(shots, `satici-${n}.png`) })
 const opened = () => app.evaluate(() => globalThis.__opened)
 const step = async (name, fn) => {
@@ -206,10 +220,44 @@ await step('koyu tema + sayfa hatası yok', async () => {
   await shot('15-koyu-liste')
   must(!errors.length, errors.slice(0, 3).join(' | '))
 })
-await step('satıcı bul: anahtar yokken yönlendirir', async () => {
-  await page.getByRole('button', { name: 'Satıcı bul' }).click()
-  await dlg().getByText('Önce Brave Search anahtarı gerekiyor').waitFor()
-  await shot('16-bul-anahtarsiz')
+await step('satıcı bul (ücretsiz): Google aç, yapıştır, seç, topluca ekle', async () => {
+  const find = page.getByRole('button', { name: 'Satıcı bul' })
+  await find.click()
+  must((await dlg().getByRole('button', { name: 'Brave ile ara' }).count()) === 0, 'anahtar yokken Brave düğmesi var')
+  await dlg().getByRole('button', { name: "Google'da ara" }).click()
+  await dlg().getByText('Aranacak kategori veya ürünü yazın.').waitFor()
+  await dlg().getByLabel('Kategori veya ürün').fill('doğal sabun')
+  await dlg().getByRole('button', { name: "Google'da ara" }).click()
+  await page.waitForTimeout(200)
+  must((await opened()).some((u) => u.startsWith('https://www.google.com/search?q=site%3Atrendyol.com%2Fmagaza%20do')), 'Google açılmadı')
+  // Gerçek pano kullanılmaz; yapıştırma olayı doğrudan üretilir
+  const paste = (html, text) => dlg().getByLabel('Google sonuçlarını yapıştırın').evaluate((el, [h, t]) => {
+    const d = new DataTransfer()
+    d.setData('text/html', h)
+    d.setData('text/plain', t)
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))
+  }, [html, text])
+  await paste('<p>merhaba</p>', 'merhaba')
+  await dlg().getByText('Trendyol mağaza bağlantısı yok', { exact: false }).waitFor()
+  const a = (slug, t) => `<a href="https://www.trendyol.com/magaza/${slug}?sst=0"><h3>${t} - Trendyol</h3></a>`
+  await paste(a('pamuk-ev-m-12345', 'Pamuk Ev') + a('ege-sabun-m-801', 'Ege Sabun') + a('zeytin-evi-m-802', 'Zeytin Evi') + a('lavanta-m-803', 'Lavanta') + '<img src=x onerror="window.__xss=1">', '')
+  await dlg().getByRole('button', { name: 'Seçilenleri ekle (3)' }).waitFor()
+  await dlg().getByLabel('Seç: Lavanta').uncheck()
+  await page.waitForTimeout(300)
+  await shot('16-yapistir')
+  await dlg().getByRole('button', { name: 'Seçilenleri ekle (2)' }).click()
+  await dlg().getByText('2 satıcı eklendi.').waitFor()
+  must((await dlg().getByText('Kayıtlı', { exact: true }).count()) === 3, 'kayıtlı işareti eksik')
+  const l = await inv('sellers:list', {})
+  const s = l.find((x) => x.name === 'Ege Sabun')
+  must(s && s.channels.find((c) => c.channel === 'trendyol').status === 'dogrulanmadi' && !l.some((x) => x.name === 'Lavanta'), 'kayıt yanlış')
+  must(!(await page.evaluate(() => window.__xss)), 'yapıştırılan içerik çalıştı')
+  await size(480, 860)
+  await page.waitForTimeout(400)
+  await shot('16b-yapistir-dar')
+  const over = await page.evaluate(() => { const c = document.querySelector('.modal-body'); return c.scrollWidth - c.clientWidth })
+  await size(1440, 900)
+  must(over <= 1, `dar pencerede taşma ${over}`)
   await page.keyboard.press('Escape')
 })
 await step('satıcı bul: ara, aç, ekle (sahte arama yanıtı)', async () => {
@@ -230,7 +278,7 @@ await step('satıcı bul: ara, aç, ekle (sahte arama yanıtı)', async () => {
   await inv('secrets:set', { name: 'brave_key', value: 'test-anahtari' })
   await page.getByRole('button', { name: 'Satıcı bul' }).click()
   await dlg().getByLabel('Kategori veya ürün').fill('ev tekstili')
-  await dlg().getByRole('button', { name: 'Ara', exact: true }).click()
+  await dlg().getByRole('button', { name: 'Brave ile ara' }).click()
   const hit = dlg().locator('.find-hit', { hasText: 'Çınar Home' })
   await hit.waitFor()
   must((await dlg().locator('.find-hit').count()) === 2, 'iki mağaza bekleniyordu')

@@ -106,7 +106,6 @@ function Channels({ d, reload }: { d: Detail; reload: () => void }) {
   const [searching, setSearching] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const { data: ready } = useApi<boolean>('sellers:finderReady', undefined, ['integrations'])
-  const { go } = useNav()
   const live = useRef(true)
   useEffect(() => (live.current = true, () => void (live.current = false)), [])
   const today = localDay()
@@ -131,10 +130,12 @@ function Channels({ d, reload }: { d: Detail; reload: () => void }) {
   return (
     <div className="col" style={{ gap: 12 }}>
       <Callout>Uygulama pazaryerlerini kendisi taramaz. "Ara" düğmesi, sitenin arama sayfasını tarayıcınızda açar; gördüğünüzü siz kaydedersiniz.</Callout>
-      <div className="row wrap">
-        {ready ? <Btn icon={<Search />} disabled={!!searching || !todo.length} onClick={findAll}>{searching ? `Aranıyor: ${channelDef(searching).label}…` : 'Bağlantıları benim için ara'}</Btn> : <Btn icon={<Search />} onClick={() => go('integrations')}>Otomatik bağlantı araması için anahtar ekle</Btn>}
-        <span className="small muted">{ready ? (todo.length ? `${todo.length} arama kullanır. Bulunanlar kaydedilmez; açıp baktıktan sonra siz kaydedersiniz.` : 'Bütün kanallar güncel ve doğrulanmış.') : 'Brave Search ile diğer kanallardaki mağaza bağlantılarını arar.'}</span>
-      </div>
+      {ready && (
+        <div className="row wrap">
+          <Btn icon={<Search />} disabled={!!searching || !todo.length} onClick={findAll}>{searching ? `Aranıyor: ${channelDef(searching).label}…` : 'Bağlantıları benim için ara'}</Btn>
+          <span className="small muted">{todo.length ? `${todo.length} Brave araması kullanır. Bulunanlar kaydedilmez; açıp baktıktan sonra siz kaydedersiniz.` : 'Bütün kanallar güncel ve doğrulanmış.'}</span>
+        </div>
+      )}
       {err && <Callout tone="danger">{err}</Callout>}
       <div className="grid g2">
         {d.channels.map((c) => {

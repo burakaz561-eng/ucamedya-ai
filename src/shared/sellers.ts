@@ -54,6 +54,28 @@ export function trendyolStore(url: string, title: string): { storeId: string; na
   return { storeId, name, url: `https://www.trendyol.com/magaza/${slug}-m-${storeId}` }
 }
 
+/** Kategoriye göre Trendyol mağazaları için Google araması (kullanıcının tarayıcısında açılır, uygulama sayfayı okumaz) */
+export const googleStoreSearch = (q: string) => google(`site:trendyol.com/magaza ${q}`)
+
+/**
+ * Kullanıcının kopyalayıp yapıştırdığı arama sayfasından mağazaları ayıklar. Doğrudan bağlantıları, Google yönlendirmesi
+ * (…/url?q=…) içindeki kodlanmış adresleri ve düz metindeki adresleri tanır; geri kalan her şey yok sayılır.
+ */
+export function pastedStores(links: { href: string; title: string }[], text: string): { storeId: string; name: string; url: string }[] {
+  const out = new Map<string, { storeId: string; name: string; url: string }>()
+  const scan = (raw: string, title: string) => {
+    for (const s of [raw, raw.replace(/%([0-7][0-9A-F])/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))])
+      for (const m of s.match(/https?:\/\/(?:[a-z]+\.)?trendyol\.com\/[^\s"'<>&?#,;)\]]*/gi) ?? []) {
+        const st = trendyolStore(m, title)
+        // Aynı mağaza için başlıktan gelen ad, adresten türetilene tercih edilir
+        if (st && (!out.has(st.storeId) || (title && out.get(st.storeId)!.name === trendyolStore(m, '')!.name))) out.set(st.storeId, st)
+      }
+  }
+  for (const l of links) scan(l.href, l.title)
+  scan(text, '')
+  return [...out.values()]
+}
+
 /** Arama sonucu gerçekten bu kanala ait mi ve satıcının adını taşıyor mu? */
 export function matchChannelHit(channel: ChannelKey, brand: string, url: string, title: string): boolean {
   const { domain } = channelDef(channel)

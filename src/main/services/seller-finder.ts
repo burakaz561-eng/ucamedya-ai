@@ -51,9 +51,13 @@ export class SellerFinder {
       out = { items: [...seen.values()], queries, variant: v, more: rows.length >= PAGE && page < MAX_OFFSET }
       if (out.items.length) break
     }
+    return { ...out, items: this.markKnown(out.items), queries }
+  }
+
+  /** Mağaza listesinde zaten kayıtlı olanları işaretler (ağ kullanmaz). */
+  markKnown(items: Omit<StoreHit, 'existing'>[]): StoreHit[] {
     const known = this.knownStores()
-    for (const i of out.items) i.existing = known.get(i.storeId) ?? null
-    return { ...out, queries }
+    return items.map((i) => ({ ...i, existing: known.get(i.storeId) ?? null }))
   }
 
   private knownStores() {

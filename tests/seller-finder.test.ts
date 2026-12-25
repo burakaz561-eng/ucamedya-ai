@@ -12,7 +12,7 @@ import { FileStore } from '../src/main/files/folders'
 import { SellerFinder } from '../src/main/services/seller-finder'
 import { braveWeb, type WebRow } from '../src/main/integrations/search/providers'
 import { PoliteFetcher } from '../src/main/http/fetcher'
-import { matchChannelHit, trendyolStore } from '../src/shared/sellers'
+import { googleStoreSearch, matchChannelHit, pastedStores, trendyolStore } from '../src/shared/sellers'
 
 const row = (url: string, title = ''): WebRow => ({ url, title })
 
@@ -37,6 +37,26 @@ describe('bağlantı ayıklama', () => {
     expect(matchChannelHit('own_site', 'Çınar Home', 'https://haber.example/cinar-home', 'Çınar Home açıldı')).toBe(false)
     expect(matchChannelHit('own_site', 'Çınar Home', 'https://www.instagram.com/cinarhome', 'Çınar Home')).toBe(false)
     expect(matchChannelHit('n11', 'Çınar', 'https://www.n11.com/%E0%A4%A', 'Çınar')).toBe(true)
+  })
+})
+
+describe('yapıştırılan Google sayfası', () => {
+  it('doğrudan, yönlendirmeli ve düz metin bağlantılardan mağazaları tekil çıkarır', () => {
+    const r = pastedStores([
+      { href: 'https://www.trendyol.com/magaza/cinar-home-m-55?sst=0', title: '' },
+      { href: 'https://www.trendyol.com/magaza/cinar-home-m-55', title: 'Çınar Home Ürünleri, İndirimleri ve Kampanyaları - Trendyol' },
+      { href: '/url?sa=t&url=https%3A%2F%2Fwww.trendyol.com%2Fmagaza%2Fpamuk-m-7%3Fx%3D1&ved=2', title: 'Pamuk - Trendyol' },
+      { href: 'https://www.google.com/search?q=site:trendyol.com/magaza+ev', title: 'Sonraki' },
+      { href: 'https://webcache.example/?u=https://sahte-trendyol.com/magaza/kotu-m-9', title: 'Kötü' },
+      { href: 'javascript:alert(1)', title: 'x' }
+    ], 'kullanici@ornek.example Diğer: https://www.trendyol.com/magaza/ege-sabun-m-8, son')
+    expect(r).toEqual([
+      { storeId: '55', name: 'Çınar Home', url: 'https://www.trendyol.com/magaza/cinar-home-m-55' },
+      { storeId: '7', name: 'Pamuk', url: 'https://www.trendyol.com/magaza/pamuk-m-7' },
+      { storeId: '8', name: 'Ege Sabun', url: 'https://www.trendyol.com/magaza/ege-sabun-m-8' }
+    ])
+    expect(pastedStores([], 'www.trendyol.com › magaza › pamuk')).toEqual([])
+    expect(googleStoreSearch('ev & bahçe')).toBe('https://www.google.com/search?q=site%3Atrendyol.com%2Fmagaza%20ev%20%26%20bah%C3%A7e')
   })
 })
 
@@ -69,6 +89,18 @@ describe('satıcı bul servisi', () => {
     expect(r.items.map((i) => [i.storeId, i.existing?.id ?? null])).toEqual([['1', id], ['2', null]])
     expect(r).toMatchObject({ queries: 1, variant: 0, more: false })
     expect(dump()).toBe(before)
+  })
+  it('toplu ekleme: doğrulanmamış başlar, puan getirmez, kayıtlı olan atlanır', () => {
+    const old = sel.create({ name: 'Pamuk Ev', trendyolUrl: 'https://www.trendyol.com/magaza/pamuk-ev-m-1' })
+    const r = sel.addStores([{ name: 'Pamuk Yeni Ad', url: 'https://www.trendyol.com/magaza/pamuk-ev-m-1' }, { name: 'Çınar Home', url: 'https://www.trendyol.com/magaza/cinar-home-m-2' }], 'ev tekstili')
+    expect(r.added).toHaveLength(1)
+    expect(r.skipped).toEqual([{ name: 'Pamuk Yeni Ad', reason: expect.stringMatching(/zaten kayıtlı.*aynı Trendyol mağazası/) }])
+    const d = sel.list({}).find((x) => x.id === r.added[0])!
+    expect(d.categories).toBe('ev tekstili')
+    expect(d.channels.find((c) => c.channel === 'trendyol')).toMatchObject({ status: 'dogrulanmadi', certainty: 'estimate', checked_at: null })
+    expect(d.opportunity).toBe(false)
+    expect(finder.markKnown([{ storeId: '1', name: 'a', url: 'u' }, { storeId: '2', name: 'b', url: 'u' }, { storeId: '3', name: 'c', url: 'u' }]).map((x) => x.existing?.id ?? null)).toEqual([old, r.added[0], null])
+    expect(asked).toEqual([])
   })
   it('ilk yazım mağaza vermezse ikincisi denenir; sonraki sayfa aynı yazımla tek sorgudur', async () => {
     answer = (q) => (q.includes('/magaza') ? [] : Array.from({ length: 20 }, (_, i) => row(`https://www.trendyol.com/magaza/a${i}-m-${i + 1}`)))
